@@ -1,0 +1,2 @@
+Model,Features,C,Numerical Weight,Class Weight,Accuracy,Precision,Recall,F1-score,TN,FP,FN,TP
+Logistic Regression,Word + Character,10.0,0.5,None,0.9701386420191966,0.8607594936708861,0.6868686868686869,0.7640449438202247,2593,22,62,136

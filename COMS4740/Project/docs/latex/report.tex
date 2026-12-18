@@ -1,0 +1,163 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs,graphicx,amsmath,url,array,float}
+\usepackage[hidelinks]{hyperref}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\begin{document}
+\begin{center}
+{\Large\bfseries Detecting Malicious PowerShell and Command-Line Commands Using NLP and Machine Learning}\par\vspace{6pt}
+{\large Project Final Report}\par\vspace{4pt}
+\textbf{Team Members:} Maxim Duncan, Pulkit Saxena, Madhava Nallamilli\\
+COM S 4740/5740 - Introduction to Machine Learning
+\end{center}
+\begin{abstract}
+PowerShell and Windows command-line tools help people manage computers, but attackers can misuse the same tools. Our project explores whether traditional machine learning can identify malicious commands using only their text. We used Windows command data from LOTLDetector and prepared a revised stratified split of 18,753 unique commands. We compared Perceptron, Logistic Regression, and linear Support Vector Machines using word and character representations, numerical features, and combinations of these features. We also investigated near-duplicate commands, evaluated 256 hyperparameter configurations, and tested 19 decision thresholds. Our final Logistic Regression model achieved a validation F1-score of 77.40\% and a reserved test F1-score of 83.04\%, compared with 70.18\% for our reproduced baseline on the same test partition. The final model achieved 97.62\% test accuracy and reduced false alarms from 123 to 34, although it missed nine more malicious commands than the baseline. These results suggest that combining text representations and tuning the classification decision can improve performance, while dataset preprocessing and the absence of execution context remain important limitations.
+\end{abstract}
+\section{Introduction}
+PowerShell and Windows command-line programs are used for everyday tasks, including opening applications, checking network settings, and managing files. Unfortunately, attackers can use many of these same programs. A command that looks ordinary may be part of an attack, while an unusual-looking command may be legitimate. This makes malicious-command detection an interesting machine-learning problem.
+
+Our team wants to find out how much a model can learn from \emph{the command text alone}. We treat the task as binary classification: given one command, the model predicts benign (0) or malicious (1). We do not include details such as which user ran the command or what processes came before it. Our goal is to compare traditional classifiers, improve the midterm baseline, and understand the trade-off between detecting malicious commands and generating false alarms.
+\section{Related Work}
+LOTLDetector, developed by Zhu and colleagues, studies living-off-the-land attacks, in which ordinary tools are misused for malicious purposes [1]. Their approach combines text-based learning with expert-defined features. Our work uses command-line data from the same project, but our question is narrower: how well do simpler classifiers work when given only command text? We do not directly compare our scores with the full LOTLDetector system.
+
+Joachims' research on Support Vector Machines for text categorization motivates our choice of linear SVM [2]. Text often produces large, sparse feature vectors, which linear classifiers can handle effectively. We also compare Perceptron and Logistic Regression using scikit-learn [3].
+
+\section{Methods: Text-Based Command Classification}
+\subsection{Dataset preparation}
+We began with \texttt{windows\_train.xlsx} and \texttt{windows\_dev.xlsx} from LOTLDetector. Each row contains a command string and a label. The original labels are benign (0), suspicious (1), and malicious (2). We excluded the suspicious class and mapped the original malicious label to 1. We removed missing and empty commands, trimmed whitespace, removed strings with conflicting labels, and kept each exact command only once.
+
+In the midterm investigation, we found 4,366 unique unseen commands in the supplied test file, only six of which were malicious. In the final project, we corrected the conflict check by checking labels before deduplication. We also excluded commands appearing anywhere in the cleaned binary development data, including those later removed for conflicts. This identified two conflicting test strings and left 4,360 unseen benign commands and no malicious commands. The original test file was therefore unsuitable for measuring malicious recall under this stricter exclusion rule.
+
+We retained the revised stratified 70/15/15 split of the cleaned development pool, using random seed 123. No exact command string crosses the three partitions. The reserved test partition was not used for model or threshold selection in the final workflow, but its source pool had been explored during earlier midterm experiments.
+\begin{table}[H]\centering
+\caption{Revised dataset composition.}
+\begin{tabular}{lrrrr}\toprule
+Partition & Benign & Malicious & Total & Malicious (\%)\\\midrule
+Training & 12,207 & 920 & 13,127 & 7.01\\
+Validation & 2,615 & 198 & 2,813 & 7.04\\
+Testing & 2,616 & 197 & 2,813 & 7.00\\\midrule
+Total & 17,438 & 1,315 & 18,753 & 7.01\\\bottomrule
+\end{tabular}\end{table}
+\subsection{Textual and numerical features}
+We used Bag of Words (counts of word-like tokens), word TF--IDF (unigrams and bigrams), and character TF--IDF (3--5 character n-grams). Each representation is limited to 5,000 features and uses lowercase text. Vectorizers are fitted on training data only. We additionally extracted 15 numerical features: command length, word count, digit count, letter count, uppercase and lowercase counts, whitespace count, special-character count, unique-character count, average word length, and ratios for digits, letters, uppercase letters, special characters and unique characters.
+
+Uppercase count and uppercase ratio were constant in the training data and were excluded from combined experiments, leaving 13 numerical features. We standardized the numerical features with $z=(x-\mu)/\sigma$, learning the mean and scale on training data only. We then concatenated text and numerical feature matrices horizontally. The final hybrid representation is
+\[x=[x_{\mathrm{word}},\;x_{\mathrm{char}},\;0.5x_{\mathrm{num}}],\]
+with 10,013 features: 5,000 word features, 5,000 character features and 13 standardized numerical features.
+
+\subsection{Models and experimental setup}
+Our reproduced baseline compares Perceptron, Logistic Regression and linear SVM using each of the three text representations. Perceptron and Logistic Regression have a maximum of 1,000 iterations; linear SVM uses a maximum of 5,000 iterations and $C=1$. Logistic Regression and SVM initially use balanced class weights, while Perceptron is unweighted. All models use random seed 42. These settings preserve our original baseline, although differences in class weights mean the initial algorithm comparison is not perfectly controlled.
+
+We evaluated numerical features alone with each model and then evaluated nine combinations of one text representation with numerical features. For hyperparameter tuning, we focused on Logistic Regression and linear SVM and added a fourth text representation that combines word and character TF--IDF. The grid in Table 2 contains 256 configurations. A numerical weight of zero means the numerical features are excluded. Smaller values reduce their influence relative to the text representation. The regularization parameter $C$ controls the trade-off between regularization and fitting the training data.
+\begin{table}[H]\centering\caption{Hyperparameter search space.}
+\begin{tabular}{lp{3.7in}}\toprule
+Parameter & Values\\\midrule
+Classifier & Logistic Regression, linear SVM\\
+Text representation & Bag of Words, word TF--IDF, character TF--IDF, word + character TF--IDF\\
+$C$ & 0.01, 0.1, 1, 10\\
+Numerical weight & 0, 0.1, 0.5, 1\\
+Class weight & None, balanced\\\bottomrule
+\end{tabular}\end{table}
+The best validation configuration was Logistic Regression with $C=10$, no class weighting, and the hybrid representation with numerical weight 0.5. Logistic Regression computes a malicious-class score using the sigmoid function:
+\[p(y=1\mid x)=\frac{1}{1+\exp[-(w^Tx+b)]}.\]
+Rather than using only the default threshold of 0.50, we evaluated thresholds from 0.05 to 0.95 in steps of 0.05. We selected 0.35 based on malicious-class F1 and retained 0.20 as an alternative operating point selected to achieve at least 80\% validation recall. These decisions were made before final test evaluation. All models were trained on CPUs using Python and scikit-learn (version 1.8.0 in the reproduced workflow).
+\subsection{Evaluation}
+We measure accuracy, precision, recall and F1-score, treating malicious commands as the positive class. Since approximately 93\% of commands are benign, a classifier that always predicts benign would have high accuracy but zero malicious recall. We therefore use malicious-class F1 as the primary selection metric:
+\[\mathrm{Precision}=\frac{TP}{TP+FP},\quad \mathrm{Recall}=\frac{TP}{TP+FN},\quad F1=\frac{2TP}{2TP+FP+FN}.\]
+We examine confusion matrices, false alarms and missed malicious commands. The final model and baseline are fitted on the same training partition, and neither is refitted using the validation or test labels after selection.
+
+\section{Experimental Results}
+\subsection{Reproduced baselines and feature experiments}
+Our original midterm best validation F1 was 68.52\% (Perceptron with word TF--IDF). When we reproduced the nine configurations in the local VS Code environment, the best result was 69.17\% for linear SVM with Bag of Words. Some scores differ from the midterm; software-version differences may contribute, but the exact reason has not been established. We use the reproduced results for comparisons in the final workflow.
+\begin{table}[H]\centering\caption{Reproduced baseline results on 2,813 validation commands. All scores are proportions.}
+\begin{tabular}{llrrrr}\toprule
+Model & Features & Acc. & Prec. & Recall & F1\\\midrule
+Linear SVM & Bag of Words & 0.9474 & 0.5887 & 0.8384 & 0.6917\\
+Logistic Reg. & Bag of Words & 0.9428 & 0.5603 & 0.8687 & 0.6812\\
+Linear SVM & Character n-grams & 0.9449 & 0.5765 & 0.8182 & 0.6764\\
+Perceptron & Bag of Words & 0.9577 & 0.7484 & 0.6010 & 0.6667\\
+Perceptron & Word TF-IDF & 0.9538 & 0.6954 & 0.6111 & 0.6505\\
+Linear SVM & Word TF-IDF & 0.9374 & 0.5362 & 0.8232 & 0.6494\\
+Perceptron & Character n-grams & 0.9445 & 0.5854 & 0.7273 & 0.6486\\
+Logistic Reg. & Word TF-IDF & 0.9314 & 0.5077 & 0.8333 & 0.6310\\
+Logistic Reg. & Character n-grams & 0.9246 & 0.4800 & 0.8485 & 0.6131\\
+\bottomrule\end{tabular}\end{table}
+Numerical features alone achieved a best F1-score of 26.07\% (Perceptron). This suggests that command structure without text content is insufficient for this task. Adding numerical features improved four of nine individual configurations, most notably Perceptron with word TF--IDF (65.05\% to 68.66\%). However, the best combined configuration did not outperform the reproduced baseline.
+\begin{table}[H]\centering\caption{Validation F1-score by feature representation, before hyperparameter tuning.}
+\begin{tabular}{lrrr}\toprule
+Features & Perceptron & Logistic Reg. & Linear SVM\\\midrule
+Bag of Words & .6667 & .6812 & .6917\\
+Word TF--IDF & .6505 & .6310 & .6494\\
+Character n-grams & .6486 & .6131 & .6764\\
+Numerical only & .2607 & .2416 & .2404\\
+Bag of Words + numerical & .6813 & .6795 & .6599\\
+Word TF--IDF + numerical & .6866 & .6102 & .6574\\
+Character + numerical & .5968 & .5958 & .6806\\\bottomrule
+\end{tabular}\end{table}
+\subsection{Near-duplicate sensitivity}
+We normalized command strings by lowercasing, replacing digit sequences with a common placeholder, and collapsing whitespace. We found 137 shared normalized patterns across training and validation, affecting 292 validation commands (10.38\%): 285 benign and seven malicious. We evaluated the same nine trained models on the original validation set and the remaining 2,521 commands (2,330 benign and 191 malicious). All F1 changes were smaller than one percentage point, ranging from $-0.19$ to $+0.81$ points. The baseline SVM changed from 69.17\% to 69.10\%. This suggests limited sensitivity to the specific patterns detected, but does not rule out other near-duplicates or source-level overlap. Filtering also changes the class distribution, so this is a diagnostic rather than proof of leakage-free evaluation.
+
+\subsection{Hyperparameter and threshold tuning}
+After evaluating the 256 configurations, our best validation F1-score increased to 76.40\%. The selected hybrid Logistic Regression model achieved 97.01\% accuracy and 86.08\% precision at threshold 0.50, but recall fell to 68.69\%. We therefore examined whether lowering the threshold could improve the balance between missed commands and false alarms.
+\begin{table}[H]\centering\caption{Selected validation operating points (percent).}
+\begin{tabular}{rrrrrrr}\toprule
+Threshold & Accuracy & Precision & Recall & F1 & FP & FN\\\midrule
+0.50 & 97.01 & 86.08 & 68.69 & 76.40 & 22 & 62\\
+0.35 & 96.91 & 79.68 & 75.25 & \textbf{77.40} & 38 & 49\\
+0.20 & 96.27 & 70.67 & 80.30 & 75.18 & 66 & 39\\\bottomrule
+\end{tabular}\end{table}
+\begin{figure}[H]\centering
+\includegraphics[width=.85\linewidth,height=2.65in,keepaspectratio]{threshold_comparison.png}
+\caption{Validation precision, recall and F1 across the 19 decision thresholds. The selected threshold is 0.35.}
+\end{figure}
+Lower thresholds classify more commands as malicious. Threshold 0.35 detects 149 of 198 malicious validation commands, compared with 136 at threshold 0.50. It introduces 16 additional false alarms but misses 13 fewer malicious commands, improving F1 to 77.40\%. Threshold 0.20 detects 159 malicious commands and provides a higher-recall alternative. The increase from the reproduced baseline to the selected threshold is 8.24 percentage points in validation F1. Because multiple feature and parameter choices changed together, we cannot attribute the entire gain to one individual choice.
+
+\subsection{Final testing results}
+We evaluated the frozen configurations on the reserved test partition of 2,813 commands, including 197 malicious examples. Table~6 compares the reproduced SVM baseline with the three predefined operating points of the tuned Logistic Regression model.
+\begin{table}[H]\centering\caption{Final reserved-test results (percent). Precision, recall and F1 refer to the malicious class.}
+\begin{tabular}{lrrrr}\toprule
+Model & Acc. & Prec. & Recall & F1\\\midrule
+Baseline SVM + BoW & 94.77 & 58.45 & 87.82 & 70.18\\
+Tuned LR (0.50) & 97.69 & 88.82 & 76.65 & 82.29\\
+Final LR (0.35) & 97.62 & 82.83 & 83.25 & \textbf{83.04}\\
+High-recall LR (0.20) & 97.26 & 75.86 & 89.34 & 82.05\\\bottomrule
+\end{tabular}\end{table}
+\begin{figure}[H]\centering
+\includegraphics[width=.95\linewidth,height=2.75in,keepaspectratio]{final_model_comparison.png}
+\caption{Performance of the four predefined configurations on the reserved testing partition.}
+\end{figure}
+Our final model improves test F1 by 12.86 percentage points (18.32\% relative to the baseline). Accuracy increases by 2.84 percentage points using unrounded scores, while precision increases by 24.38 points. Recall decreases by 4.57 points. The selected configuration therefore provides a better balance between precision and recall, rather than improving every metric. The high-recall alternative achieves 89.34\% recall, exceeding the baseline, with substantially fewer false alarms. We retain threshold 0.35 as the primary model because it was selected using validation F1, not the test results.
+
+\subsection{Error analysis and demonstration}
+\begin{table}[H]\centering\caption{Confusion matrix counts for the four test configurations.}
+\begin{tabular}{lrrrr}\toprule
+Model & TN & FP & FN & TP\\\midrule
+Baseline SVM + BoW & 2,493 & 123 & 24 & 173\\
+Tuned LR (0.50) & 2,597 & 19 & 46 & 151\\
+Final LR (0.35) & 2,582 & 34 & 33 & 164\\
+High-recall LR (0.20) & 2,560 & 56 & 21 & 176\\\bottomrule
+\end{tabular}\end{table}
+The final model reduces false alarms from 123 to 34 (72.36\% reduction) and total errors from 147 to 67 (54.42\% reduction). It detects 164 of the 197 malicious commands, missing nine more than the baseline. In contrast, the high-recall alternative detects 176 malicious commands while generating 56 false alarms. This provides a useful trade-off for environments in which missed threats are especially costly.
+\begin{figure}[H]\centering
+\includegraphics[width=.9\linewidth,height=2.4in,keepaspectratio]{11_classification_errors.png}
+\caption{False positives and false negatives for the four test configurations.}
+\end{figure}
+We saved the trained Logistic Regression model, vectorizers, scaler, feature columns and thresholds in a Joblib package and implemented a terminal-based demonstration that classifies commands as text without executing them. In ordinary-use examples, \texttt{dir}, \texttt{hostname}, \texttt{whoami}, and \texttt{mkdir testfolder} were classified as benign. The model flagged \texttt{ipconfig} as malicious with a score of 49.68\%, above the 35\% threshold. This illustrates the difficulty of distinguishing legitimate administration from malicious activity using command text alone. These five examples are a demonstration, not a separate accuracy experiment; the predicted scores have not been independently calibrated.
+
+\section{Conclusion and Future Work}
+Our project demonstrates that traditional machine learning can learn useful patterns from Windows command-line text. Starting with nine text-based baseline configurations, we investigated near-duplicates, added numerical features, combined feature representations, tuned hyperparameters and selected a decision threshold. The final Logistic Regression model with word TF--IDF, character TF--IDF and weighted numerical features achieved 77.40\% validation F1 and 83.04\% reserved-test F1. Compared with the reproduced baseline on the same test partition, the final model reduced false alarms by 72.36\% and improved F1 by 12.86 percentage points. Its recall was lower, but an alternative threshold of 0.20 improved recall while retaining substantially fewer false alarms than the baseline.
+
+There are several limitations. The dataset is imbalanced and appears to have been preprocessed before we received it: seven common punctuation characters were absent and uppercase-related features were constant. These observations suggest that useful syntax may have been lost, but do not establish how the source data was prepared. Our reserved test partition comes from the previously explored development pool and is not an independent external dataset. The normalization experiment addresses only a limited type of similarity, so related commands may still cross partitions. Repeated model and threshold selection on the same validation partition may also make validation scores optimistic. Finally, the models use only one command string, without user, process, authorization or execution context. Results are from one revised split rather than repeated independent trials, so we do not report uncertainty across random seeds.
+
+In future work, we would evaluate the frozen approach using independently collected command-line data containing sufficient malicious examples, preserve original punctuation and casing where available, and use group-based splits that keep related command patterns or sources together. We would also investigate context-aware features and calibration of predicted scores. These improvements would help determine whether our approach can generalize to real-world security monitoring. At present, the classifier is a research prototype rather than a security guarantee.
+\subsection*{Reproducibility and project artifacts}
+The final project includes the original datasets, processed train/validation/test CSVs, Python scripts for preprocessing, baseline and feature experiments, hyperparameter and threshold tuning, final evaluation, a saved classifier, and an interactive demonstration. The results directory includes experiment CSVs, a Plotly HTML dashboard, 13 individual interactive charts and 37 exported PNG views. The principal results used here are recorded in the baseline, near-duplicate, numerical-feature, combined-feature, hyperparameter, threshold, and final-test result CSVs.
+\section{References}
+\small
+[1] T. Zhu, J. Zheng, T. Chen, M. Lv, C. Xiong, Z. Weng, and X. Zheng, ``Lotldetector: Living off the land attacks detection system based on feature fusion,'' \emph{Cybersecurity}, vol. 9, article 4, 2026. \url{https://doi.org/10.1186/s42400-025-00531-w}.
+
+[2] T. Joachims, ``Text Categorization with Support Vector Machines: Learning with Many Relevant Features,'' in \emph{Proceedings of the 10th European Conference on Machine Learning (ECML)}, 1998, pp. 137--142. \url{https://doi.org/10.1007/BFb0026683}.
+
+[3] F. Pedregosa et al., ``Scikit-learn: Machine Learning in Python,'' \emph{Journal of Machine Learning Research}, vol. 12, pp. 2825--2830, 2011. \url{https://www.jmlr.org/papers/v12/pedregosa11a.html}.
+\end{document}

@@ -1,0 +1,19 @@
+# Local environments and Python caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+.env.*
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Dataset and derived command-level artifacts
+/data/*
+!/data/README.md
+/processed_data/
+/models/
+/results/
+*.joblib
