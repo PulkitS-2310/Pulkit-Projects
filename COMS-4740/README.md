@@ -12,9 +12,9 @@ Iowa State University · Fall 2026 · Pulkit Saxena
 
 ## Homework
 
-| Assignment | Topic | Submission |
+| Assignment | Topic | Files |
 |---|---|---|
-| HW1 | Perceptrons | [PDF](Homework/HW1/HW1.pdf) |
+| HW1 | Perceptrons and logistic regression | [Instructions](Homework/HW1/Instructions.pdf) · [Submission](Homework/HW1/HW1.pdf) |
 | HW2 | Perceptron training and evaluation | [PDF](Homework/HW2/HW2.pdf) · [Python](Homework/HW2/solution.py) |
 | HW3 | SVM dual optimization | [PDF](Homework/HW3/HW3.pdf) |
 | HW4 | SVM regularization and kernels | [PDF](Homework/HW4/HW4.pdf) · [Python](Homework/HW4/solution.py) |
